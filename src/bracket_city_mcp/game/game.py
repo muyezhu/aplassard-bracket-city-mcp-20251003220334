@@ -20,6 +20,8 @@ class Game:
         self.adj: defaultdict[str, list[str]] = defaultdict(list)
         # rev_adj: clue_id -> [list of clue_ids it depends on]
         self.rev_adj: defaultdict[str, list[str]] = defaultdict(list)
+        self.incorrect_guess_count = 0
+        self.is_complete = False
 
         if "clues" in game_data:
             for clue_id, clue_info in game_data["clues"].items():
@@ -40,6 +42,18 @@ class Game:
             )
 
         self.active_clues: set[str] = set(self.start_clues)
+        # End clues should never require an explicit answer.
+        end_clue_id = self.end_clues[0]
+        end_clue_obj = self.clues[end_clue_id]
+        if end_clue_obj.answer and end_clue_obj.answer.strip():
+            raise ValueError(
+                f"End clue '{end_clue_id}' must not have an answer value."
+            )
+
+        # End clues are not meant to be answered, so they are never active.
+        self.active_clues.discard(end_clue_id)
+
+        self._update_completion_status()
 
     @classmethod
     def from_json_file(cls, filepath: str) -> 'Game':
@@ -127,6 +141,9 @@ class Game:
         if clue_id not in self.active_clues:
             return False
 
+        if clue_id in self.end_clues:
+            return False
+
         clue_to_answer = self.clues[clue_id]
 
         is_correct = clue_to_answer.answer_clue(provided_answer)
@@ -134,6 +151,10 @@ class Game:
         if is_correct:
             self.active_clues.discard(clue_id)
             self._reveal_new_clues(clue_id)
+        else:
+            self.incorrect_guess_count += 1
+
+        self._update_completion_status()
 
         return is_correct
 
@@ -165,7 +186,16 @@ class Game:
                         break
 
             if all_dependencies_met:
+                if potential_new_clue_id in self.end_clues:
+                    continue
                 self.active_clues.add(potential_new_clue_id)
+
+    def _update_completion_status(self):
+        self.is_complete = all(
+            self.clues[clue_id].completed
+            for clue_id in self.clues
+            if clue_id not in self.end_clues
+        )
 
     def __repr__(self):
         return f"Game(clues={len(self.clues)}, active_clues={len(self.active_clues)}, start_clues={len(self.start_clues)}, end_clues={len(self.end_clues)})"
