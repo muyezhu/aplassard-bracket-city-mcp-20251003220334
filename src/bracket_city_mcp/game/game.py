@@ -13,20 +13,22 @@ class Game:
                        have a "clues" key containing a dictionary of
                        clue information.
         Raises:
-            ValueError: If the game does not have exactly one end clue.
+            ValueError: If the game does not have exactly one end clue,
+                        or if the end clue has an answer.
         """
         self.clues: dict[str, Clue] = {}
         # adj: dependency_id -> [list of clue_ids that depend on it]
         self.adj: defaultdict[str, list[str]] = defaultdict(list)
         # rev_adj: clue_id -> [list of clue_ids it depends on]
         self.rev_adj: defaultdict[str, list[str]] = defaultdict(list)
+        self.incorrect_guesses: int = 0
 
         if "clues" in game_data:
             for clue_id, clue_info in game_data["clues"].items():
                 self.clues[clue_id] = Clue(
                     clue_id=clue_id,
                     clue_text=clue_info.get("clue", ""),
-                    answer=clue_info.get("answer", ""),
+                    answer=clue_info.get("answer"),
                     depends_on=clue_info.get("depends_on", [])
                 )
 
@@ -39,7 +41,24 @@ class Game:
                 f"Found {len(self.end_clues)} end clues: {self.end_clues}"
             )
 
+        end_clue_id = self.end_clues[0]
+        if self.clues[end_clue_id].answer is not None:
+            raise ValueError(f"The end clue '{end_clue_id}' must not have an answer.")
+
         self.active_clues: set[str] = set(self.start_clues)
+
+    @property
+    def is_complete(self) -> bool:
+        """
+        Checks if the game is complete.
+        The game is complete when all clues except for the end clue are answered.
+        """
+        end_clue_id = self.end_clues[0]
+        for clue_id, clue in self.clues.items():
+            if clue_id != end_clue_id:
+                if not clue.completed:
+                    return False
+        return True
 
     @classmethod
     def from_json_file(cls, filepath: str) -> 'Game':
@@ -134,6 +153,8 @@ class Game:
         if is_correct:
             self.active_clues.discard(clue_id)
             self._reveal_new_clues(clue_id)
+        else:
+            self.incorrect_guesses += 1
 
         return is_correct
 

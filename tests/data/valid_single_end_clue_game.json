@@ -17,7 +17,6 @@
     },
     "#E1#": {
       "clue": "The Only End Clue, depends on S2 and M1",
-      "answer": "A4",
       "depends_on": ["#S2#", "#M1#"]
     }
   }

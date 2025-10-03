@@ -1,18 +1,19 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from .game import Game
 
 
 class Clue:
-    def __init__(self, clue_id: str, clue_text: str, answer: str, depends_on: list[str]):
+    def __init__(self, clue_id: str, clue_text: str, answer: Optional[str], depends_on: list[str]):
         """
         Initializes a Clue object.
 
         Args:
             clue_id: The unique identifier for the clue (e.g., "#C1#").
             clue_text: The text of the clue.
-            answer: The correct answer to the clue.
+            answer: The correct answer to the clue. Can be None for clues that
+                    don't have an answer (e.g. the end clue).
             depends_on: A list of clue IDs that this clue depends on.
         """
         self.clue_id = clue_id
@@ -35,6 +36,9 @@ class Clue:
         Returns:
             True if the answer is correct, False otherwise.
         """
+        if self.answer is None:
+            return False
+
         # Case-insensitive comparison
         if provided_answer.strip().lower() == self.answer.strip().lower():
             self.completed = True

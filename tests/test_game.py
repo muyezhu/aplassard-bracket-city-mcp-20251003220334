@@ -1,6 +1,6 @@
 import pytest
 import os
-from bracket_city_mcp.game import Game
+from src.bracket_city_mcp.game import Game
 
 # --- Path Setup ---
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -120,17 +120,16 @@ def test_clue_reveal_logic_to_reach_end_clue_valid_game(valid_game: Game):
     assert game.answer_clue("#M1#", "A3")
     assert "#E1#" in game.active_clues, "#E1# should be active now."
 
-    assert game.answer_clue("#E1#", "A4")
-    assert game.clues["#E1#"].completed
-    assert "#E1#" not in game.active_clues
-    assert game.active_clues == set(), "No clues should be active after end clue is solved."
+    assert not game.answer_clue("#E1#", "")
+    assert not game.clues["#E1#"].completed
+    assert "#E1#" in game.active_clues
 
 
 def test_get_rendered_clue_text_valid_clue():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#C2#": {"clue": "Text C2 uses #C1#", "answer": "Ans C2", "depends_on": ["#C1#"]}
+            "#C2#": {"clue": "Text C2 uses #C1#", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
@@ -146,7 +145,7 @@ def test_get_rendered_clue_text_valid_clue():
 def test_get_rendered_clue_text_invalid_clue():
     game_data = {
         "clues": {
-            "#C1#": {"clue": "Text C1", "answer": "Ans C1"}
+            "#C1#": {"clue": "Text C1"}
         }
     }
     game = Game(game_data)
@@ -157,7 +156,7 @@ def test_get_rendered_game_text_simple_case_uncompleted():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#END#": {"clue": "End clue depends on #C1#", "answer": "Game Over", "depends_on": ["#C1#"]}
+            "#END#": {"clue": "End clue depends on #C1#", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
@@ -167,7 +166,7 @@ def test_get_rendered_game_text_simple_case_dependency_completed():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#END#": {"clue": "End clue depends on #C1#", "answer": "Game Over", "depends_on": ["#C1#"]}
+            "#END#": {"clue": "End clue depends on #C1#", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
@@ -178,20 +177,20 @@ def test_get_rendered_game_text_end_clue_completed():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#END#": {"clue": "End clue depends on #C1#", "answer": "Game Over", "depends_on": ["#C1#"]}
+            "#END#": {"clue": "End clue depends on #C1#", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
     game.answer_clue("#C1#", "Ans C1")
-    game.answer_clue("#END#", "Game Over")
-    assert game.get_rendered_game_text() == "Game Over"
+    assert not game.answer_clue("#END#", "Game Over")
+    assert game.get_rendered_game_text() == "End clue depends on Ans C1"
 
 def test_get_rendered_game_text_complex_dependencies():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
             "#C2#": {"clue": "Text C2 uses #C1#", "answer": "Ans C2", "depends_on": ["#C1#"]},
-            "#END#": {"clue": "End clue uses #C2#", "answer": "Game Over All", "depends_on": ["#C2#"]}
+            "#END#": {"clue": "End clue uses #C2#", "depends_on": ["#C2#"]}
         }
     }
     game = Game(game_data)
@@ -204,5 +203,5 @@ def test_get_rendered_game_text_complex_dependencies():
     game.answer_clue("#C2#", "Ans C2")
     assert game.get_rendered_game_text() == "End clue uses Ans C2"
 
-    game.answer_clue("#END#", "Game Over All")
-    assert game.get_rendered_game_text() == "Game Over All"
+    assert not game.answer_clue("#END#", "Game Over All")
+    assert game.get_rendered_game_text() == "End clue uses Ans C2"
