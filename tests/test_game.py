@@ -120,17 +120,20 @@ def test_clue_reveal_logic_to_reach_end_clue_valid_game(valid_game: Game):
     assert game.answer_clue("#M1#", "A3")
     assert "#E1#" in game.active_clues, "#E1# should be active now."
 
-    assert game.answer_clue("#E1#", "A4")
-    assert game.clues["#E1#"].completed
-    assert "#E1#" not in game.active_clues
-    assert game.active_clues == set(), "No clues should be active after end clue is solved."
+    # End clue cannot be answered
+    assert not game.answer_clue("#E1#", "A4")
+    assert not game.clues["#E1#"].completed
+    assert "#E1#" in game.active_clues
+    # Game should be complete when all non-end clues are answered
+    assert game.is_complete
 
 
 def test_get_rendered_clue_text_valid_clue():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#C2#": {"clue": "Text C2 uses #C1#", "answer": "Ans C2", "depends_on": ["#C1#"]}
+            "#C2#": {"clue": "Text C2 uses #C1#", "answer": "Ans C2", "depends_on": ["#C1#"]},
+            "#END#": {"clue": "End", "answer": "", "depends_on": ["#C2#"]}
         }
     }
     game = Game(game_data)
@@ -146,7 +149,8 @@ def test_get_rendered_clue_text_valid_clue():
 def test_get_rendered_clue_text_invalid_clue():
     game_data = {
         "clues": {
-            "#C1#": {"clue": "Text C1", "answer": "Ans C1"}
+            "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
+            "#END#": {"clue": "End", "answer": "", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
@@ -157,7 +161,7 @@ def test_get_rendered_game_text_simple_case_uncompleted():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#END#": {"clue": "End clue depends on #C1#", "answer": "Game Over", "depends_on": ["#C1#"]}
+            "#END#": {"clue": "End clue depends on #C1#", "answer": "", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
@@ -167,7 +171,7 @@ def test_get_rendered_game_text_simple_case_dependency_completed():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#END#": {"clue": "End clue depends on #C1#", "answer": "Game Over", "depends_on": ["#C1#"]}
+            "#END#": {"clue": "End clue depends on #C1#", "answer": "", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
@@ -175,23 +179,25 @@ def test_get_rendered_game_text_simple_case_dependency_completed():
     assert game.get_rendered_game_text() == "End clue depends on Ans C1"
 
 def test_get_rendered_game_text_end_clue_completed():
+    # This test is no longer valid since end clues cannot have answers
+    # Keeping it but modifying to show end clue text remains unchanged
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
-            "#END#": {"clue": "End clue depends on #C1#", "answer": "Game Over", "depends_on": ["#C1#"]}
+            "#END#": {"clue": "End clue depends on #C1#", "answer": "", "depends_on": ["#C1#"]}
         }
     }
     game = Game(game_data)
     game.answer_clue("#C1#", "Ans C1")
-    game.answer_clue("#END#", "Game Over")
-    assert game.get_rendered_game_text() == "Game Over"
+    # End clue cannot be answered, so its rendered text should be its clue text with resolved dependencies
+    assert game.get_rendered_game_text() == "End clue depends on Ans C1"
 
 def test_get_rendered_game_text_complex_dependencies():
     game_data = {
         "clues": {
             "#C1#": {"clue": "Text C1", "answer": "Ans C1"},
             "#C2#": {"clue": "Text C2 uses #C1#", "answer": "Ans C2", "depends_on": ["#C1#"]},
-            "#END#": {"clue": "End clue uses #C2#", "answer": "Game Over All", "depends_on": ["#C2#"]}
+            "#END#": {"clue": "End clue uses #C2#", "answer": "", "depends_on": ["#C2#"]}
         }
     }
     game = Game(game_data)
@@ -204,5 +210,134 @@ def test_get_rendered_game_text_complex_dependencies():
     game.answer_clue("#C2#", "Ans C2")
     assert game.get_rendered_game_text() == "End clue uses Ans C2"
 
-    game.answer_clue("#END#", "Game Over All")
-    assert game.get_rendered_game_text() == "Game Over All"
+    # End clue cannot be answered, text remains the same
+    assert not game.answer_clue("#END#", "Any Answer")
+    assert game.get_rendered_game_text() == "End clue uses Ans C2"
+
+def test_incorrect_guesses_counter(valid_game: Game):
+    """Test that incorrect guesses are properly counted."""
+    assert valid_game.incorrect_guesses == 0
+
+    # Make an incorrect guess on an active clue
+    assert not valid_game.answer_clue("#S1#", "Wrong Answer")
+    assert valid_game.incorrect_guesses == 1
+
+    # Make another incorrect guess
+    assert not valid_game.answer_clue("#S2#", "Also Wrong")
+    assert valid_game.incorrect_guesses == 2
+
+    # Correct answer should not increment the counter
+    assert valid_game.answer_clue("#S1#", "A1")
+    assert valid_game.incorrect_guesses == 2
+
+    # M1 should now be active since S1 is completed
+    assert "#M1#" in valid_game.active_clues
+
+    # Trying to answer M1 with wrong answer should increment
+    assert not valid_game.answer_clue("#M1#", "Wrong Answer")
+    assert valid_game.incorrect_guesses == 3
+
+    # Trying to answer a non-existent clue should not increment
+    assert not valid_game.answer_clue("#FAKE#", "Whatever")
+    assert valid_game.incorrect_guesses == 3
+
+    # Trying to answer the end clue should not increment
+    assert not valid_game.answer_clue("#E1#", "answer")
+    assert valid_game.incorrect_guesses == 3
+
+def test_is_complete_property(valid_game: Game):
+    """Test that is_complete property works correctly."""
+    # Initially, game should not be complete
+    assert not valid_game.is_complete
+
+    # Answer the first start clue
+    assert valid_game.answer_clue("#S1#", "A1")
+    assert not valid_game.is_complete
+
+    # Answer the second start clue
+    assert valid_game.answer_clue("#S2#", "A2")
+    assert not valid_game.is_complete
+
+    # Answer the middle clue - now all non-end clues are complete
+    assert valid_game.answer_clue("#M1#", "A3")
+    assert valid_game.is_complete
+
+    # Attempting to answer the end clue should fail
+    assert not valid_game.answer_clue("#E1#", "A4")
+    assert valid_game.is_complete
+
+def test_end_clue_cannot_be_answered(valid_game: Game):
+    """Test that end clue cannot be answered whether active or not."""
+
+    # End clue should not be answerable
+    assert not valid_game.answer_clue("#E1#", "A4")
+    assert not valid_game.clues["#E1#"].completed
+
+    # Complete all prerequisites to make end clue active
+    assert valid_game.answer_clue("#S1#", "A1")
+    assert valid_game.answer_clue("#S2#", "A2")
+    assert valid_game.answer_clue("#M1#", "A3")
+
+    # End clue should be active now
+    assert "#E1#" in valid_game.active_clues
+
+    # But it should not be answerable
+    assert not valid_game.answer_clue("#E1#", "A4")
+    assert not valid_game.clues["#E1#"].completed
+
+    # Game should still be complete (all non-end clues answered)
+    assert valid_game.is_complete
+
+def test_end_clue_with_answer_raises_error():
+    """Test that a game with an end clue that has an answer raises an error."""
+    game_data = {
+        "clues": {
+            "#C1#": {"clue": "Start", "answer": "A1", "depends_on": []},
+            "#END#": {"clue": "End", "answer": "Should not have answer", "depends_on": ["#C1#"]}
+        }
+    }
+    with pytest.raises(ValueError, match="End clue '#END#' must not have an answer value."):
+        Game(game_data)
+
+def test_end_clue_without_answer_is_valid():
+    """Test that a game with an end clue without an answer is valid."""
+    game_data = {
+        "clues": {
+            "#C1#": {"clue": "Start", "answer": "A1", "depends_on": []},
+            "#END#": {"clue": "End", "answer": "", "depends_on": ["#C1#"]}
+        }
+    }
+    # Should not raise an error
+    game = Game(game_data)
+    assert game.clues["#END#"].answer == ""
+
+    # Complete the non-end clue
+    assert game.answer_clue("#C1#", "A1")
+    assert game.is_complete
+
+def test_repeated_answer_on_same_clue(valid_game: Game):
+    # Answer correct first time
+    assert valid_game.answer_clue("#S1#", "A1")
+
+    # Answer same question again should return False and not change the clue status
+    assert not valid_game.answer_clue("#S1#", "A1")
+    assert valid_game.clues["#S1#"].completed
+
+    # Attempt to give wrong answer
+    assert not valid_game.answer_clue("#S1#", "A3")
+    # Should not increment incorrect guesses
+    assert valid_game.incorrect_guesses == 0
+
+def test_answer_clue_with_case_and_whitespace(valid_game: Game):
+    # Test answers with different casing
+    assert valid_game.answer_clue("#S1#", "a1")
+    # The clue should now be completed
+    assert valid_game.clues["#S1#"].completed
+
+    # Test answers with trailing and leading whitespaces
+    assert valid_game.answer_clue("#S2#", "  A2   ")
+    assert valid_game.clues["#S2#"].completed
+
+    # Test answers with lowercase and trailing and leading whitespaces
+    assert valid_game.answer_clue("#M1#", "  a3 ")
+    assert valid_game.clues["#M1#"].completed

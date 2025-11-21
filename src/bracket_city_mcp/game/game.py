@@ -39,7 +39,15 @@ class Game:
                 f"Found {len(self.end_clues)} end clues: {self.end_clues}"
             )
 
+        # Ensure the end clue doesn't have an answer
+        end_clue_id = self.end_clues[0]
+        if end_clue_id in self.clues and self.clues[end_clue_id].answer:
+            raise ValueError(
+                f"End clue '{end_clue_id}' must not have an answer value."
+            )
+
         self.active_clues: set[str] = set(self.start_clues)
+        self.incorrect_guesses: int = 0
 
     @classmethod
     def from_json_file(cls, filepath: str) -> 'Game':
@@ -119,12 +127,16 @@ class Game:
 
         Returns:
             True if the answer was correct, False otherwise.
-            Returns False if the clue is not active or does not exist.
+            Returns False if the clue is not active, does not exist, or is the end clue.
         """
         if clue_id not in self.clues:
             return False
 
         if clue_id not in self.active_clues:
+            return False
+
+        # Prevent answering the end clue
+        if clue_id in self.end_clues:
             return False
 
         clue_to_answer = self.clues[clue_id]
@@ -134,6 +146,9 @@ class Game:
         if is_correct:
             self.active_clues.discard(clue_id)
             self._reveal_new_clues(clue_id)
+        else:
+            # Only increment incorrect guesses for active clues
+            self.incorrect_guesses += 1
 
         return is_correct
 
@@ -167,8 +182,25 @@ class Game:
             if all_dependencies_met:
                 self.active_clues.add(potential_new_clue_id)
 
+    @property
+    def is_complete(self) -> bool:
+        """
+        Returns True if the game is complete, i.e., all clues except the end clue have been answered.
+        The end clue should remain unanswered.
+        """
+        # Get the end clue ID (we know there's exactly one from validation)
+        end_clue_id = self.end_clues[0]
+
+        # Check that all clues except the end clue are completed
+        for clue_id, clue in self.clues.items():
+            if clue_id != end_clue_id and not clue.completed:
+                return False
+
+        # Also verify that the end clue is NOT completed
+        return not self.clues[end_clue_id].completed
+
     def __repr__(self):
-        return f"Game(clues={len(self.clues)}, active_clues={len(self.active_clues)}, start_clues={len(self.start_clues)}, end_clues={len(self.end_clues)})"
+        return f"Game(clues={len(self.clues)}, active_clues={len(self.active_clues)}, start_clues={len(self.start_clues)}, end_clues={len(self.end_clues)}, incorrect_guesses={self.incorrect_guesses}, is_complete={self.is_complete})"
 
     def get_rendered_clue_text(self, clue_id: str) -> str:
         """
